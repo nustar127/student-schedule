@@ -1,211 +1,439 @@
-import React, { useState } from "react";
+import React, { useState } from 'react';
 import {
   SafeAreaView,
   View,
   Text,
   TextInput,
+  Pressable,
   FlatList,
   StyleSheet,
-  Pressable,
-} from "react-native";
-import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+} from 'react-native';
 
-import type { RootStackParamList } from "../App";
-import { useAuth } from "../contexts/AuthContext";
-import { useFetch } from "../hooks/useFetch";
-import ErrorView from "../components/ErrorView";
-import Button from "../components/Button";
-import FormField from "../components/FormField";
-import BottomNav from "../components/BottomNav";
-import { useForm } from "../hooks/useForm";
-import { postJson } from "../api/client";
-import { Lesson, Note } from "../api/types";
+import FormField from '../components/FormField';
+import Button from '../components/Button';
+import ErrorView from '../components/ErrorView';
 
-type Props = NativeStackScreenProps<RootStackParamList, "Notes">;
+import { useForm } from '../hooks/useForm';
+import { useFetch } from '../hooks/useFetch';
+import { useAuth } from '../contexts/AuthContext';
+
+import { postJson, patchJson } from '../api/client';
+import {
+  Lesson,
+  Note,
+  NoteStat,
+} from '../api/types';
 
 type NoteFormValues = {
   lessonId: string;
   text: string;
 };
 
-export default function NotesScreen({ navigation }: Props) {
+function validate(values: NoteFormValues) {
+  const errors: Record<string, string> = {};
+
+  if (!values.lessonId) {
+    errors.lessonId = 'Выберите предмет';
+  }
+
+  if (!values.text.trim()) {
+    errors.text = 'Введите текст заметки';
+  } else if (values.text.length > 500) {
+    errors.text = 'Максимум 500 символов';
+  }
+
+  return errors;
+}
+
+export default function NotesScreen() {
   const { user } = useAuth();
-  const [selectedLessonId, setSelectedLessonId] = useState<number | null>(null);
-  const [isLessonOpen, setIsLessonOpen] = useState(false);
+
+  const [selectedLessonId, setSelectedLessonId] =
+    useState<number | null>(null);
+
+  const [isLessonOpen, setIsLessonOpen] =
+    useState(false);
+
+  const [submitError, setSubmitError] =
+    useState<string | null>(null);
+
+  const [editingId, setEditingId] =
+    useState<number | null>(null);
+
+  const [editingText, setEditingText] =
+    useState('');
+
+  const [editError, setEditError] =
+    useState<string | null>(null);
+
   const {
     data: lessons,
     loading: lessonsLoading,
     error: lessonsError,
     reload: reloadLessons,
-  } = useFetch<Lesson[]>("/lessons");
+  } = useFetch<Lesson[]>('/lessons');
 
-  const { data: notes, loading, error, reload } = useFetch<Note[]>("/notes");
+  const {
+    data: notes,
+    loading: notesLoading,
+    error: notesError,
+    reload: reloadNotes,
+  } = useFetch<Note[]>('/notes');
 
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const {
+    data: stats,
+    loading: statsLoading,
+    error: statsError,
+    reload: reloadStats,
+  } = useFetch<NoteStat[]>('/notes/stats');
 
-  const [submitting, setSubmitting] = useState(false);
+  const {
+    values,
+    errors,
+    handleChange,
+    handleSubmit,
+  } = useForm<NoteFormValues>(
+    {
+      lessonId: '',
+      text: '',
+    },
+    validate
+  );
 
-  const { values, errors, handleChange, handleSubmit } =
-    useForm<NoteFormValues>(
-      {
-        lessonId: "",
-        text: "",
-      },
-      (values) => {
-        const nextErrors: Record<string, string> = {};
-
-        if (!values.lessonId.trim()) {
-          nextErrors.lessonId = "Введите ID занятия";
-        } else if (!Number.isInteger(Number(values.lessonId))) {
-          nextErrors.lessonId = "ID занятия должен быть числом";
-        }
-
-        if (!values.text.trim()) {
-          nextErrors.text = "Введите текст заметки";
-        } else if (values.text.length > 500) {
-          nextErrors.text = "Текст не должен превышать 500 символов";
-        }
-
-        return nextErrors;
-      },
-    );
-
-  async function onSubmit(validValues: NoteFormValues) {
+  function createNote() {
     setSubmitError(null);
-    setSubmitting(true);
+
+    handleSubmit((validValues) => {
+      postJson<Note>('/notes', {
+        lessonId: Number(validValues.lessonId),
+        text: validValues.text.trim(),
+        author: user ?? 'гость',
+      })
+        .then(() => {
+          handleChange('text', '');
+          setSelectedLessonId(null);
+          reloadNotes();
+          reloadStats();
+        })
+        .catch((error) => {
+          setSubmitError(
+            error instanceof Error
+              ? error.message
+              : 'Не удалось создать заметку'
+          );
+        });
+    });
+  }
+
+  function startEditing(note: Note) {
+    setEditingId(note.id);
+    setEditingText(note.text);
+    setEditError(null);
+  }
+
+  function cancelEditing() {
+    setEditingId(null);
+    setEditingText('');
+    setEditError(null);
+  }
+
+  async function saveEdit(noteId: number) {
+    setEditError(null);
+
+    if (!editingText.trim()) {
+      setEditError('Введите текст заметки');
+      return;
+    }
+
+    if (editingText.length > 500) {
+      setEditError('Максимум 500 символов');
+      return;
+    }
 
     try {
-      await postJson<Note>("/notes", {
-        lessonId: selectedLessonId,
-        text: validValues.text.trim(),
+      await patchJson<Note>(`/notes/${noteId}`, {
+        text: editingText.trim(),
+        author: user ?? 'гость',
       });
 
-      reload();
-
-      setSelectedLessonId(null);
-      handleChange("lessonId", "");
-      handleChange("text", "");
-    } catch (e) {
-      setSubmitError(
-        e instanceof Error ? e.message : "Не удалось создать заметку",
+      cancelEditing();
+      reloadNotes();
+      reloadStats();
+    } catch (error) {
+      setEditError(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось изменить заметку'
       );
-    } finally {
-      setSubmitting(false);
     }
+  }
+
+  if (lessonsError) {
+    return (
+      <ErrorView
+        message={lessonsError}
+        onRetry={reloadLessons}
+      />
+    );
+  }
+
+  if (notesError) {
+    return (
+      <ErrorView
+        message={notesError}
+        onRetry={reloadNotes}
+      />
+    );
   }
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.title}>Заметки</Text>
+      <FlatList
+        data={notes ?? []}
+        keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={styles.content}
+        ListHeaderComponent={
+          <View>
+            <Text style={styles.title}>
+              Мои заметки
+            </Text>
 
-        <Text style={styles.subtitle}>
-          {user ? `Пользователь: ${user}` : ""}
-        </Text>
+            <Text style={styles.subtitle}>
+              Добавляйте и редактируйте заметки к занятиям
+            </Text>
 
-        <View style={styles.form}>
-          <FormField label="Предмет" error={errors.lessonId}>
-            <Pressable
-              style={styles.dropdown}
-              onPress={() => setIsLessonOpen((prev) => !prev)}
-            >
-              <Text
-                style={
-                  selectedLessonId
-                    ? styles.dropdownText
-                    : styles.dropdownPlaceholder
-                }
-              >
-                {selectedLessonId
-                  ? lessons?.find((lesson) => lesson.id === selectedLessonId)
-                      ?.title
-                  : "Выберите предмет"}
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>
+                Новая заметка
               </Text>
 
-              <Text style={styles.arrow}>{isLessonOpen ? "▲" : "▼"}</Text>
-            </Pressable>
-
-            {isLessonOpen && (
-              <View style={styles.dropdownList}>
-                {lessons?.map((lesson) => (
-                  <Pressable
-                    key={lesson.id}
-                    style={styles.dropdownItem}
-                    onPress={() => {
-                      setSelectedLessonId(lesson.id);
-                      setIsLessonOpen(false);
-                      handleChange("lessonId", String(lesson.id));
-                    }}
+              <FormField
+                label="Предмет"
+                error={errors.lessonId}
+              >
+                <Pressable
+                  style={styles.dropdown}
+                  onPress={() =>
+                    setIsLessonOpen((prev) => !prev)
+                  }
+                >
+                  <Text
+                    style={
+                      selectedLessonId
+                        ? styles.dropdownText
+                        : styles.dropdownPlaceholder
+                    }
                   >
-                    <Text style={styles.dropdownItemText}>{lesson.title}</Text>
+                    {selectedLessonId
+                      ? lessons?.find(
+                          (lesson) =>
+                            lesson.id === selectedLessonId
+                        )?.title
+                      : 'Выберите предмет'}
+                  </Text>
 
-                    <Text style={styles.dropdownItemInfo}>
-                      {lesson.day} • {lesson.time}
+                  <Text style={styles.arrow}>
+                    {isLessonOpen ? '▲' : '▼'}
+                  </Text>
+                </Pressable>
+
+                {isLessonOpen && (
+                  <View style={styles.dropdownList}>
+                    {lessons?.map((lesson) => (
+                      <Pressable
+                        key={lesson.id}
+                        style={styles.dropdownItem}
+                        onPress={() => {
+                          setSelectedLessonId(
+                            lesson.id
+                          );
+                          setIsLessonOpen(false);
+                          handleChange(
+                            'lessonId',
+                            String(lesson.id)
+                          );
+                        }}
+                      >
+                        <Text
+                          style={styles.dropdownItemText}
+                        >
+                          {lesson.title}
+                        </Text>
+
+                        <Text
+                          style={styles.dropdownItemInfo}
+                        >
+                          {lesson.day} • {lesson.time}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+              </FormField>
+
+              <FormField
+                label="Текст заметки"
+                error={errors.text}
+              >
+                <TextInput
+                  style={[
+                    styles.textarea,
+                    errors.text &&
+                      styles.inputError,
+                  ]}
+                  placeholder="Введите заметку"
+                  value={values.text}
+                  onChangeText={(text) =>
+                    handleChange('text', text)
+                  }
+                  multiline
+                  textAlignVertical="top"
+                />
+              </FormField>
+
+              {submitError && (
+                <Text style={styles.serverError}>
+                  {submitError}
+                </Text>
+              )}
+
+              <Button onPress={createNote}>
+                Сохранить заметку
+              </Button>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>
+                Статистика
+              </Text>
+
+              {statsLoading ? (
+                <Text style={styles.muted}>
+                  Загружаем статистику...
+                </Text>
+              ) : statsError ? (
+                <Text style={styles.serverError}>
+                  {statsError}
+                </Text>
+              ) : (
+                stats?.map((item) => (
+                  <View
+                    key={item.subject}
+                    style={styles.statRow}
+                  >
+                    <Text style={styles.statSubject}>
+                      {item.subject}
+                    </Text>
+
+                    <Text style={styles.statCount}>
+                      {item.notesCount}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </View>
+
+            <Text style={styles.historyTitle}>
+              История заметок
+            </Text>
+
+            {notesLoading && (
+              <Text style={styles.muted}>
+                Загружаем заметки...
+              </Text>
+            )}
+
+            {!notesLoading &&
+              (!notes || notes.length === 0) && (
+                <Text style={styles.empty}>
+                  Заметок пока нет
+                </Text>
+              )}
+          </View>
+        }
+        renderItem={({ item }) => (
+          <View style={styles.noteCard}>
+            <View style={styles.noteHeader}>
+              <Text style={styles.noteSubject}>
+                {item.lessonTitle ??
+                  lessons?.find(
+                    (lesson) =>
+                      lesson.id === item.lessonId
+                  )?.title ??
+                  'Предмет'}
+              </Text>
+
+              <Text style={styles.noteDate}>
+                {new Date(
+                  item.createdAt
+                ).toLocaleDateString('ru-RU')}
+              </Text>
+            </View>
+
+            {editingId === item.id ? (
+              <View>
+                <TextInput
+                  style={styles.editInput}
+                  value={editingText}
+                  onChangeText={setEditingText}
+                  multiline
+                  textAlignVertical="top"
+                />
+
+                {editError && (
+                  <Text style={styles.serverError}>
+                    {editError}
+                  </Text>
+                )}
+
+                <View style={styles.actions}>
+                  <Pressable
+                    style={styles.saveButton}
+                    onPress={() =>
+                      saveEdit(item.id)
+                    }
+                  >
+                    <Text
+                      style={styles.saveButtonText}
+                    >
+                      Сохранить
                     </Text>
                   </Pressable>
-                ))}
+
+                  <Pressable
+                    style={styles.cancelButton}
+                    onPress={cancelEditing}
+                  >
+                    <Text
+                      style={styles.cancelButtonText}
+                    >
+                      Отмена
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
-            )}
-          </FormField>
-
-          <FormField label="Текст заметки" error={errors.text}>
-            <TextInput
-              style={[
-                styles.input,
-                styles.textArea,
-                errors.text && styles.inputError,
-              ]}
-              placeholder="Введите заметку"
-              multiline
-              value={values.text}
-              onChangeText={(text) => handleChange("text", text)}
-            />
-          </FormField>
-
-          {submitError && <Text style={styles.submitError}>{submitError}</Text>}
-
-          <Button onPress={() => handleSubmit(onSubmit)} disabled={submitting}>
-            {submitting ? "Сохранение..." : "Добавить заметку"}
-          </Button>
-        </View>
-
-        <Text style={styles.historyTitle}>История заметок</Text>
-
-        {loading && !notes ? (
-          <View style={styles.center}>
-            <Text style={styles.loading}>Загрузка заметок...</Text>
-          </View>
-        ) : error && !notes ? (
-          <ErrorView message={error} onRetry={reload} />
-        ) : (
-          <FlatList
-            data={notes ?? []}
-            keyExtractor={(item) => String(item.id)}
-            showsVerticalScrollIndicator={false}
-            ListEmptyComponent={
-              <Text style={styles.empty}>Пока нет заметок</Text>
-            }
-            renderItem={({ item }) => (
-              <View style={styles.noteCard}>
-                <Text style={styles.noteLesson}>Занятие #{item.lessonId}</Text>
-
-                <Text style={styles.noteText}>{item.text}</Text>
-
-                <Text style={styles.noteDate}>
-                  {new Date(item.createdAt).toLocaleString("ru-RU")}
+            ) : (
+              <>
+                <Text style={styles.noteText}>
+                  {item.text}
                 </Text>
-              </View>
-            )}
-          />
-        )}
-      </View>
 
-      <BottomNav
-        activeTab="notes"
-        onSchedulePress={() => navigation.navigate("Schedule")}
-        onSubjectsPress={() => {}}
-        onNotesPress={() => {}}
-        onProfilePress={() => navigation.navigate("Profile")}
+                <Pressable
+                  onPress={() =>
+                    startEditing(item)
+                  }
+                >
+                  <Text style={styles.editButton}>
+                    Изменить
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        )}
+        ListFooterComponent={
+          <View style={{ height: 30 }} />
+        }
       />
     </SafeAreaView>
   );
@@ -214,159 +442,232 @@ export default function NotesScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F9F9FF",
+    backgroundColor: '#F7F8FC',
   },
 
   content: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 24,
+    padding: 20,
   },
 
   title: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: "#171923",
+    fontSize: 30,
+    fontWeight: '700',
+    color: '#151515',
   },
 
   subtitle: {
-    marginTop: 4,
+    marginTop: 6,
     marginBottom: 20,
-    color: "#6B7280",
+    fontSize: 15,
+    color: '#777',
   },
 
-  form: {
-    backgroundColor: "#FFFFFF",
+  card: {
+    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     padding: 16,
-    marginBottom: 24,
+    marginBottom: 16,
   },
 
-  input: {
-    height: 50,
-    borderWidth: 1,
-    borderColor: "#E1E3EA",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    fontSize: 15,
-    backgroundColor: "#FFFFFF",
-  },
-
-  textArea: {
-    height: 90,
-    paddingTop: 14,
-    textAlignVertical: "top",
-  },
-
-  inputError: {
-    borderColor: "#E53935",
-  },
-
-  submitError: {
-    color: "#E53935",
-    marginBottom: 12,
-  },
-
-  historyTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#171923",
-    marginBottom: 12,
-  },
-
-  noteCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-  },
-
-  noteLesson: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#294DE0",
-    marginBottom: 6,
-  },
-
-  noteText: {
-    fontSize: 15,
-    color: "#171923",
-    lineHeight: 21,
-  },
-
-  noteDate: {
-    marginTop: 10,
-    fontSize: 12,
-    color: "#8A8D99",
-  },
-
-  empty: {
-    textAlign: "center",
-    color: "#777",
-    marginTop: 20,
-  },
-
-  center: {
-    alignItems: "center",
-    paddingVertical: 20,
-  },
-
-  loading: {
-    color: "#777",
+  sectionTitle: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#171923',
+    marginBottom: 16,
   },
 
   dropdown: {
     height: 50,
     borderWidth: 1,
-    borderColor: "#E1E3EA",
+    borderColor: '#E1E3EA',
     borderRadius: 12,
     paddingHorizontal: 14,
-    backgroundColor: "#FFFFFF",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
 
   dropdownText: {
     fontSize: 15,
-    color: "#171923",
+    color: '#171923',
   },
 
   dropdownPlaceholder: {
     fontSize: 15,
-    color: "#9A9DA8",
+    color: '#9A9DA8',
   },
 
   arrow: {
     fontSize: 12,
-    color: "#6B7280",
+    color: '#6B7280',
   },
 
   dropdownList: {
     marginTop: 6,
     borderWidth: 1,
-    borderColor: "#E1E3EA",
+    borderColor: '#E1E3EA',
     borderRadius: 12,
-    backgroundColor: "#FFFFFF",
-    overflow: "hidden",
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
   },
 
   dropdownItem: {
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F0F1F5",
+    borderBottomColor: '#F0F1F5',
   },
 
   dropdownItemText: {
     fontSize: 15,
-    fontWeight: "600",
-    color: "#171923",
+    fontWeight: '600',
+    color: '#171923',
   },
 
   dropdownItemInfo: {
     marginTop: 3,
     fontSize: 12,
-    color: "#8A8D99",
+    color: '#8A8D99',
+  },
+
+  textarea: {
+    minHeight: 100,
+    borderWidth: 1,
+    borderColor: '#E1E3EA',
+    borderRadius: 12,
+    padding: 14,
+    fontSize: 15,
+    backgroundColor: '#FFFFFF',
+  },
+
+  inputError: {
+    borderColor: '#E53935',
+  },
+
+  serverError: {
+    color: '#E53935',
+    fontSize: 13,
+    marginBottom: 10,
+  },
+
+  historyTitle: {
+    fontSize: 21,
+    fontWeight: '700',
+    color: '#171923',
+    marginTop: 4,
+    marginBottom: 12,
+  },
+
+  noteCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+  },
+
+  noteHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+
+  noteSubject: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#294DE0',
+    flex: 1,
+  },
+
+  noteDate: {
+    fontSize: 12,
+    color: '#999',
+  },
+
+  noteText: {
+    fontSize: 15,
+    color: '#333',
+    lineHeight: 21,
+    marginBottom: 12,
+  },
+
+  editButton: {
+    color: '#294DE0',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
+  editInput: {
+    minHeight: 90,
+    borderWidth: 1,
+    borderColor: '#294DE0',
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 15,
+    marginBottom: 10,
+    backgroundColor: '#FFFFFF',
+  },
+
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+
+  saveButton: {
+    backgroundColor: '#294DE0',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+
+  saveButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+
+  cancelButton: {
+    backgroundColor: '#E8ECFF',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+
+  cancelButtonText: {
+    color: '#294DE0',
+    fontWeight: '700',
+  },
+
+  statRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F1F5',
+  },
+
+  statSubject: {
+    fontSize: 14,
+    color: '#333',
+  },
+
+  statCount: {
+    minWidth: 32,
+    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#294DE0',
+  },
+
+  muted: {
+    color: '#888',
+    fontSize: 14,
+  },
+
+  empty: {
+    textAlign: 'center',
+    color: '#888',
+    marginVertical: 20,
   },
 });
