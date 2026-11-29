@@ -1,21 +1,25 @@
 import React, { useState } from "react";
+import { SafeAreaView, View, Text, Pressable, StyleSheet, ScrollView } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import {
-  SafeAreaView,
-  View,
-  Text,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-} from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useFetch } from "../hooks/useFetch";
+import { Lesson } from "../api/types";
+import ErrorView from "../components/ErrorView";
 
 import type { RootStackParamList } from "../App";
 
 type Props = NativeStackScreenProps<RootStackParamList, "LessonDetails">;
 
 export default function LessonDetailsScreen({ navigation, route }: Props) {
-  const { lesson } = route.params;
+  const { id } = route.params;
+
+  const {
+    data: lesson,
+    loading,
+    error,
+    reload,
+  } = useFetch<Lesson>(`/lessons/${id}`);
+
   const [reminderCount, setReminderCount] = useState(1);
 
   const reminderInterval = reminderCount * 5;
@@ -26,6 +30,33 @@ export default function LessonDetailsScreen({ navigation, route }: Props) {
 
   function increaseReminder() {
     setReminderCount((prev) => prev + 1);
+  }
+
+  if (loading && !lesson) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.center}>
+          <Text style={styles.loadingText}>
+            Загрузка занятия...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (error && !lesson) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ErrorView
+          message={error}
+          onRetry={reload}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  if (!lesson) {
+    return null;
   }
 
   return (
@@ -636,5 +667,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     flexShrink: 1,
     color: "#224BDD",
+  },
+
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  loadingText: {
+    fontSize: 16,
+    color: "#6B7280",
   },
 });

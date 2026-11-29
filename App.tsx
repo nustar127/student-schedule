@@ -5,22 +5,17 @@ import LoginScreen from "./screens/LoginScreen";
 import ScheduleScreen from "./screens/ScheduleScreen";
 import LessonDetailsScreen from "./screens/LessonDetailsScreen";
 import { AuthProvider } from "./contexts/AuthContext";
-import ProfileScreen from './screens/ProfileScreen';
+import ProfileScreen from "./screens/ProfileScreen";
+import NotesScreen from "./screens/NotesScreen";
 
 export type RootStackParamList = {
   Login: undefined;
   Schedule: undefined;
   LessonDetails: {
-    lesson: {
-      id: string;
-      title: string;
-      type: string;
-      time: string;
-      room: string;
-      teacher: string;
-    };
+    id: number;
   };
   Profile: undefined;
+  Notes: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -38,6 +33,7 @@ export default function App() {
             component={ProfileScreen}
             options={{ title: "Профиль" }}
           />
+          <Stack.Screen name="Notes" component={NotesScreen} />
         </Stack.Navigator>
       </NavigationContainer>
     </AuthProvider>
