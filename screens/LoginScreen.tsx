@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   SafeAreaView,
   View,
@@ -9,12 +9,60 @@ import {
 } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import Svg, { Path } from "react-native-svg";
-
-import type { RootStackParamList } from "../App";
+import FormField from "../components/FormField";
+import Button from "../components/Button";
+import { useForm } from "../hooks/useForm";
+import { useAuth } from "../contexts/AuthContext";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Login">;
 
+type RootStackParamList = {
+  Login: undefined;
+  Schedule: undefined;
+  LessonDetails: { lesson: any };
+};
+
+type LoginValues = {
+  login: string;
+  password: string;
+};
+
+function validate(values: LoginValues) {
+  const errors: Record<string, string> = {};
+
+  if (!values.login.trim()) {
+    errors.login = "Введите логин";
+  } else if (values.login.trim().length < 3) {
+    errors.login = "Логин должен содержать минимум 3 символа";
+  }
+
+  if (!values.password) {
+    errors.password = "Введите пароль";
+  } else if (values.password.length < 6) {
+    errors.password = "Пароль должен быть не короче 6 символов";
+  }
+
+  return errors;
+}
+
 export default function LoginScreen({ navigation }: Props) {
+  const { login } = useAuth();
+
+  const { values, errors, handleChange, handleSubmit } = useForm<LoginValues>(
+    {
+      login: "",
+      password: "",
+    },
+    validate,
+  );
+
+  function onSubmit() {
+    handleSubmit((validValues) => {
+      login(validValues.login);
+      navigation.navigate("Schedule");
+    });
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
@@ -57,47 +105,36 @@ export default function LoginScreen({ navigation }: Props) {
           </Text>
         </View>
 
-        <View style={styles.form}>
-          <Text style={styles.label}>Электронная почта</Text>
+        <FormField label="Логин" error={errors.login}>
           <TextInput
-            style={styles.input}
-            placeholder="Введите email"
-            placeholderTextColor="#9CA3AF"
-            keyboardType="email-address"
-            autoCapitalize="none"
+            style={[styles.input, errors.login && styles.inputError]}
+            placeholder="Введите логин"
+            value={values.login}
+            onChangeText={(text) => handleChange("login", text)}
           />
+        </FormField>
 
-          <Text style={styles.label}>Пароль</Text>
+        <FormField label="Пароль" error={errors.password}>
           <TextInput
-            style={styles.input}
+            style={[styles.input, errors.password && styles.inputError]}
             placeholder="Введите пароль"
-            placeholderTextColor="#9CA3AF"
+            value={values.password}
+            onChangeText={(text) => handleChange("password", text)}
             secureTextEntry
           />
+        </FormField>
 
-          <Pressable style={styles.forgotButton}>
-            <Text style={styles.forgotText}>Забыли пароль?</Text>
-          </Pressable>
+        <Button onPress={onSubmit}>Войти</Button>
 
-          <Pressable
-            style={styles.loginButton}
-            onPress={() => navigation.navigate("Schedule")}
-          >
-            <Text style={styles.loginButtonText}>Войти</Text>
-          </Pressable>
-
-          <View style={styles.dividerRow}>
-            <View style={styles.divider} />
-            <Text style={styles.dividerText}>или</Text>
-            <View style={styles.divider} />
-          </View>
-
-          <Pressable style={styles.universityButton}>
-            <Text style={styles.universityButtonText}>
-              Продолжить через университетский аккаунт
-            </Text>
-          </Pressable>
+        <View style={styles.dividerRow}>
+          <View style={styles.divider} />
+          <Text style={styles.dividerText}>или</Text>
+          <View style={styles.divider} />
         </View>
+
+        <Button variant="secondary" onPress={() => {}}>
+          Продолжить через университетский аккаунт
+        </Button>
 
         <View style={styles.registerRow}>
           <Text style={styles.registerText}>Нет аккаунта?</Text>
@@ -155,6 +192,7 @@ const styles = StyleSheet.create({
     color: "#444655",
     textAlign: "center",
     lineHeight: 22,
+    marginBottom: 30,
   },
 
   form: {
@@ -179,6 +217,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     fontSize: 15,
     color: "#171923",
+  },
+
+  inputError: {
+    borderColor: "#E53935",
   },
 
   forgotButton: {
