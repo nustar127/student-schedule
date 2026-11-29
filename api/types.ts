@@ -12,6 +12,7 @@ export type Lesson = {
 export type Note = {
   id: number;
   lessonId: number;
+  lessonTitle?: string;
   text: string;
   createdAt: string;
 };
@@ -19,4 +20,10 @@ export type Note = {
 export type NewNote = {
   lessonId: number;
   text: string;
+  author?: string;
+};
+
+export type NoteStat = {
+  subject: string;
+  notesCount: number;
 };
