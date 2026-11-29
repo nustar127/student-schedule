@@ -1,16 +1,7 @@
 import React from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import Svg, { Path } from "react-native-svg";
-
-type Lesson = {
-  id: string;
-  title: string;
-  type: string;
-  time: string;
-  endTime: string;
-  room: string;
-  teacher: string;
-};
+import { Lesson } from "../api/types";
 
 type Props = {
   lesson: Lesson;

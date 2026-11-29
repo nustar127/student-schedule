@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import Svg, { Path } from "react-native-svg";
 import {
   SafeAreaView,
@@ -14,80 +14,90 @@ import type { RootStackParamList } from "../App";
 import LessonCard from "../components/LessonCard";
 import { useAuth } from "../contexts/AuthContext";
 import BottomNav from "../components/BottomNav";
+import ErrorView from "../components/ErrorView";
+import { useFetch } from "../hooks/useFetch";
+import { Lesson } from "../api/types";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Schedule">;
 
-const lessons = [
-  {
-    id: "1",
-    title: "Программирование",
-    type: "Лекция",
-    time: "09:00",
-    endTime: "10:30",
-    room: "301",
-    teacher: "Иванов И.И.",
-  },
-  {
-    id: "2",
-    title: "Математика",
-    type: "Практика",
-    time: "10:40",
-    endTime: "12:10",
-    room: "215",
-    teacher: "Петрова А.А.",
-  },
-  {
-    id: "3",
-    title: "Базы данных",
-    type: "Лабораторная",
-    time: "13:00",
-    endTime: "14:30",
-    room: "412",
-    teacher: "Сидоров В.В.",
-  },
-  {
-    id: "4",
-    title: "Веб-разработка",
-    type: "Практика",
-    time: "14:40",
-    endTime: "16:10",
-    room: "208",
-    teacher: "Кузнецов Д.А.",
-  },
-  {
-    id: "5",
-    title: "Английский язык",
-    type: "Практика",
-    time: "16:20",
-    endTime: "17:50",
-    room: "105",
-    teacher: "Смирнова Е.А.",
-  },
+const weekDays = [
+  { short: "Пн", apiDay: "Понедельник" },
+  { short: "Вт", apiDay: "Вторник" },
+  { short: "Ср", apiDay: "Среда" },
+  { short: "Чт", apiDay: "Четверг" },
+  { short: "Пт", apiDay: "Пятница" },
+  { short: "Сб", apiDay: "Суббота" },
+  { short: "Вс", apiDay: "Воскресенье" },
 ];
 
-const days = [
-  { day: "Пн", date: 23 },
-  { day: "Вт", date: 24 },
-  { day: "Ср", date: 25 },
-  { day: "Чт", date: 26 },
-  { day: "Пт", date: 27 },
-  { day: "Сб", date: 28 },
-  { day: "Вс", date: 29 },
-];
+function getWeekDates() {
+  const today = new Date();
+  const day = today.getDay();
+
+  const monday = new Date(today);
+
+  const diff = day === 0 ? -6 : 1 - day;
+
+  monday.setDate(today.getDate() + diff);
+
+  return weekDays.map((item, index) => {
+    const date = new Date(monday);
+    date.setDate(monday.getDate() + index);
+
+    return {
+      ...item,
+      date: date.getDate(),
+    };
+  });
+}
 
 export default function ScheduleScreen({ navigation }: Props) {
-  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const days = getWeekDates();
+  const [activeDayIndex, setActiveDayIndex] = useState(0);
+  const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
   const [activeTab, setActiveTab] = useState<"all" | "favorites">("all");
+
   const { user } = useAuth();
 
-  const visibleLessons =
-    activeTab === "all"
-      ? lessons
-      : lessons.filter((lesson) => favoriteIds.includes(lesson.id));
+  const activeDay = days[activeDayIndex].apiDay;
 
-  function toggleFavorite(id: string) {
+  const path = `/lessons?day=${encodeURIComponent(activeDay)}`;
+
+  const { data, loading, error, reload } = useFetch<Lesson[]>(path);
+
+  const visibleLessons = useMemo(() => {
+    if (!data) {
+      return [];
+    }
+
+    if (activeTab === "favorites") {
+      return data.filter((lesson) => favoriteIds.includes(lesson.id));
+    }
+
+    return data;
+  }, [data, activeTab, favoriteIds]);
+
+  function toggleFavorite(id: number) {
     setFavoriteIds((prev) =>
       prev.includes(id) ? prev.filter((favId) => favId !== id) : [...prev, id],
+    );
+  }
+
+  if (loading && !data) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Загрузка расписания...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ErrorView message={error} onRetry={reload} />
+      </SafeAreaView>
     );
   }
 
@@ -95,7 +105,7 @@ export default function ScheduleScreen({ navigation }: Props) {
     <SafeAreaView style={styles.container}>
       <FlatList
         data={visibleLessons}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => String(item.id)}
         renderItem={({ item }) => (
           <LessonCard
             lesson={item}
@@ -103,7 +113,7 @@ export default function ScheduleScreen({ navigation }: Props) {
             onToggleFavorite={() => toggleFavorite(item.id)}
             onPress={() =>
               navigation.navigate("LessonDetails", {
-                lesson: item,
+                id: item.id,
               })
             }
           />
@@ -138,24 +148,26 @@ export default function ScheduleScreen({ navigation }: Props) {
             <View style={styles.daysScroll}>
               {days.map((day, index) => (
                 <Pressable
-                  key={day.day}
+                  key={day.apiDay}
+                  onPress={() => setActiveDayIndex(index)}
                   style={[
                     styles.dayButton,
-                    index === 0 && styles.activeDayButton,
+                    index === activeDayIndex && styles.activeDayButton,
                   ]}
                 >
                   <Text
                     style={[
                       styles.dayText,
-                      index === 0 && styles.activeDayText,
+                      index === activeDayIndex && styles.activeDayText,
                     ]}
                   >
-                    {day.day}
+                    {day.short}
                   </Text>
+
                   <Text
                     style={[
                       styles.dayText,
-                      index === 0 && styles.activeDayText,
+                      index === activeDayIndex && styles.activeDayText,
                     ]}
                   >
                     {day.date}
@@ -197,7 +209,9 @@ export default function ScheduleScreen({ navigation }: Props) {
               </Pressable>
             </View>
 
-            <Text style={styles.dateTitle}>Понедельник, 23 ноября</Text>
+            <Text style={styles.dateTitle}>
+              {activeDay}, {days[activeDayIndex].date} ноября
+            </Text>
           </View>
         }
         contentContainerStyle={styles.listContent}
@@ -207,7 +221,7 @@ export default function ScheduleScreen({ navigation }: Props) {
         activeTab="schedule"
         onSchedulePress={() => {}}
         onSubjectsPress={() => {}}
-        onNotesPress={() => {}}
+        onNotesPress={() => navigation.navigate("Notes")}
         onProfilePress={() => navigation.navigate("Profile")}
       />
     </SafeAreaView>
@@ -405,5 +419,16 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: "#6B7280",
     textAlign: "center",
+  },
+
+  loadingContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  loadingText: {
+    fontSize: 16,
+    color: "#6B7280",
   },
 });
