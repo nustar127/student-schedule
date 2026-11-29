@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import Svg, { Path } from "react-native-svg";
 import {
   SafeAreaView,
@@ -16,6 +16,17 @@ type Props = NativeStackScreenProps<RootStackParamList, "LessonDetails">;
 
 export default function LessonDetailsScreen({ navigation, route }: Props) {
   const { lesson } = route.params;
+  const [reminderCount, setReminderCount] = useState(1);
+
+  const reminderInterval = reminderCount * 5;
+
+  function decreaseReminder() {
+    setReminderCount((prev) => Math.max(1, prev - 1));
+  }
+
+  function increaseReminder() {
+    setReminderCount((prev) => prev + 1);
+  }
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -145,23 +156,64 @@ export default function LessonDetailsScreen({ navigation, route }: Props) {
             </Text>
           </View>
 
-          <View style={styles.reminderCard}>
-            <View style={styles.bellBox}>
-              <Svg width={17} height={19} viewBox="0 0 17 19" fill="none">
-                <Path
-                  d="M6.91671 16.6667C7.2008 17.1834 7.7437 17.5045 8.33337 17.5045C8.92305 17.5045 9.46594 17.1834 9.75004 16.6667M3.33337 5.83337C3.33337 3.0738 5.5738 0.833374 8.33337 0.833374C11.0929 0.833374 13.3334 3.0738 13.3334 5.83337C13.3334 11.6667 15.8334 13.3334 15.8334 13.3334H0.833374C0.833374 13.3334 3.33337 11.6667 3.33337 5.83337Z"
-                  stroke="#224BDD"
-                  strokeWidth={1.66667}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </Svg>
+          <View style={styles.reminderBlock}>
+            <View style={styles.reminderCard}>
+              <View style={styles.bellBox}>
+                <Svg width={17} height={19} viewBox="0 0 17 19" fill="none">
+                  <Path
+                    d="M6.91671 16.6667C7.2008 17.1834 7.7437 17.5045 8.33337 17.5045C8.92305 17.5045 9.46594 17.1834 9.75004 16.6667M3.33337 5.83337C3.33337 3.0738 5.5738 0.833374 8.33337 0.833374C11.0929 0.833374 13.3334 3.0738 13.3334 5.83337C13.3334 11.6667 15.8334 13.3334 15.8334 13.3334H0.833374C0.833374 13.3334 3.33337 11.6667 3.33337 5.83337Z"
+                    stroke="#224BDD"
+                    strokeWidth={1.66667}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </Svg>
+              </View>
+
+              <Text style={styles.reminderText}>Напомнить за 15 минут</Text>
+
+              <View style={styles.switch}>
+                <View style={styles.switchCircle} />
+              </View>
             </View>
 
-            <Text style={styles.reminderText}>Напомнить за 15 минут</Text>
+            <View style={styles.counterSection}>
+              <View style={{ flex: 1, marginRight: 12 }}>
+                <Text style={styles.counterTitle}>Количество напоминаний</Text>
+                {reminderCount > 1 && (
+                  <Text style={styles.counterHint}>
+                    Установлено несколько напоминаний
+                  </Text>
+                )}
+              </View>
 
-            <View style={styles.switch}>
-              <View style={styles.switchCircle} />
+              <View>
+                <View style={styles.counterRow}>
+                  <Pressable
+                    onPress={decreaseReminder}
+                    disabled={reminderCount === 1}
+                    style={[
+                      styles.counterButton,
+                      reminderCount === 1 && styles.counterButtonDisabled,
+                    ]}
+                  >
+                    <Text style={styles.counterButtonText}>−</Text>
+                  </Pressable>
+
+                  <Text style={styles.counterValue}>{reminderCount}</Text>
+
+                  <Pressable
+                    onPress={increaseReminder}
+                    style={styles.counterButton}
+                  >
+                    <Text style={styles.counterButtonText}>+</Text>
+                  </Pressable>
+                </View>
+
+                <Text style={styles.counterInfo}>
+                  Интервал: {reminderInterval} минут
+                </Text>
+              </View>
             </View>
           </View>
 
@@ -409,15 +461,11 @@ const styles = StyleSheet.create({
 
   /* Reminder */
 
-  reminderCard: {
+  reminderBlock: {
     backgroundColor: "#FFFFFF",
     borderRadius: 16,
     paddingHorizontal: 20,
     paddingBlock: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 16,
-
     shadowColor: "#000",
     shadowOffset: {
       width: 0,
@@ -426,6 +474,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.04,
     shadowRadius: 10,
     elevation: 2,
+    marginBottom: 16,
+  },
+
+  reminderCard: {
+    flexDirection: "row",
+    alignItems: "center",
   },
 
   bellBox: {
@@ -518,5 +572,69 @@ const styles = StyleSheet.create({
     color: "#171923",
     fontSize: 16,
     paddingBlock: 18,
+  },
+
+  counterSection: {
+    justifyContent: "space-between",
+    flexDirection: "row",
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#DDE2FF",
+  },
+
+  counterTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#171923",
+    marginBottom: 0,
+  },
+
+  counterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 20,
+  },
+
+  counterButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: "#224BDD",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  counterButtonDisabled: {
+    backgroundColor: "#D9DDE8",
+  },
+
+  counterButtonText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+
+  counterValue: {
+    minWidth: 24,
+    textAlign: "center",
+    fontSize: 22,
+    fontWeight: "700",
+    color: "#171923",
+  },
+
+  counterInfo: {
+    marginTop: 12,
+    textAlign: "center",
+    fontSize: 12,
+    color: "#4D5262",
+  },
+
+  counterHint: {
+    marginTop: 6,
+    fontSize: 12,
+    flexShrink: 1,
+    color: "#224BDD",
   },
 });

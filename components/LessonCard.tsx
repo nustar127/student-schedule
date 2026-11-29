@@ -7,6 +7,7 @@ type Lesson = {
   title: string;
   type: string;
   time: string;
+  endTime: string;
   room: string;
   teacher: string;
 };
@@ -14,15 +15,23 @@ type Lesson = {
 type Props = {
   lesson: Lesson;
   onPress: () => void;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
 };
 
-export default function LessonCard({ lesson, onPress }: Props) {
+export default function LessonCard({
+  lesson,
+  onPress,
+  isFavorite,
+  onToggleFavorite,
+}: Props) {
   return (
     <Pressable style={styles.card} onPress={onPress}>
       <View style={styles.blueLine} />
 
       <View style={styles.timeBlock}>
         <Text style={styles.time}>{lesson.time}</Text>
+        <Text style={styles.endTime}>{lesson.endTime}</Text>
       </View>
 
       <View style={styles.content}>
@@ -41,6 +50,17 @@ export default function LessonCard({ lesson, onPress }: Props) {
           <Text style={styles.teacher}>{lesson.teacher}</Text>
         </View>
       </View>
+      <Pressable
+        onPress={onToggleFavorite}
+        hitSlop={8}
+        style={styles.favoriteButton}
+      >
+        <Text
+          style={isFavorite ? styles.favoriteActive : styles.favoriteInactive}
+        >
+          {isFavorite ? "★" : "☆"}
+        </Text>
+      </Pressable>
     </Pressable>
   );
 }
@@ -53,7 +73,6 @@ const styles = StyleSheet.create({
     minHeight: 108,
     marginBottom: 12,
     overflow: "hidden",
-
     shadowColor: "#000",
     shadowOffset: {
       width: 0,
@@ -81,6 +100,12 @@ const styles = StyleSheet.create({
     color: "#171923",
   },
 
+  endTime: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#747687",
+  },
+
   content: {
     flex: 1,
     paddingVertical: 18,
@@ -104,10 +129,26 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 4,
     alignItems: "center",
-  }, 
+  },
 
   teacher: {
     fontSize: 12,
     color: "#6B7280",
+  },
+
+  favoriteButton: {
+    width: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  favoriteActive: {
+    fontSize: 24,
+    color: "#224BDD",
+  },
+
+  favoriteInactive: {
+    fontSize: 24,
+    color: "#C9CEDA",
   },
 });
